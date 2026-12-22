@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fmtPrice } from "../api";
 import { platformLabel } from "../platforms";
+import { onExternalClick } from "../native";
 
 export default function ShortlistView({ items, onUpdate, onDelete, onPin }) {
   const [drafts, setDrafts] = useState({});
@@ -30,7 +31,7 @@ export default function ShortlistView({ items, onUpdate, onDelete, onPin }) {
                 </div>
               </div>
               <div className="row-actions">
-                {item.url && <a className="buy" href={item.url} target="_blank" rel="noopener noreferrer">Open ↗</a>}
+                {item.url && <a className="buy" href={item.url} target="_blank" rel="noopener noreferrer" onClick={(e) => onExternalClick(e, item.url)}>Open ↗</a>}
                 <button type="button" className="ghost slim" onClick={() => onPin(item)}>Compare</button>
                 <button type="button" className="linkbtn" onClick={() => onDelete(item.id)}>Remove</button>
               </div>

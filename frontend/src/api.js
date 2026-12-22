@@ -1,3 +1,5 @@
+import { apiUrl } from "./native";
+
 const TOKEN_KEY = "rl_token";
 
 export function getToken() {
@@ -16,7 +18,7 @@ async function request(url, options = {}) {
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
-  const res = await fetch(url, { ...options, headers });
+  const res = await fetch(apiUrl(url), { ...options, headers });
   if (res.status === 401) {
     setToken("");
     const err = new Error("Please sign in again.");

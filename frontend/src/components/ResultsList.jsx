@@ -1,5 +1,6 @@
 import { fmtPrice } from "../api";
 import { platformLabel } from "../platforms";
+import { onExternalClick } from "../native";
 import ProductImage from "./ProductImage";
 
 function Actions({ item, saved, pinned, onSave, onPin }) {
@@ -11,7 +12,7 @@ function Actions({ item, saved, pinned, onSave, onPin }) {
       <button type="button" className={"iconbtn" + (pinned ? " on" : "")} onClick={() => onPin(item)} title="Pin to compare">
         {pinned ? "Pinned" : "Compare"}
       </button>
-      {item.url && <a className="buy" href={item.url} target="_blank" rel="noopener noreferrer">Buy ↗</a>}
+      {item.url && <a className="buy" href={item.url} target="_blank" rel="noopener noreferrer" onClick={(e) => onExternalClick(e, item.url)}>Buy ↗</a>}
     </div>
   );
 }
