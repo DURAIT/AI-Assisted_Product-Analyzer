@@ -13,6 +13,8 @@ import CompareView from "./components/CompareView";
 import HistoryView from "./components/HistoryView";
 import ShortlistView from "./components/ShortlistView";
 import SecurityView from "./components/SecurityView";
+import InstallPrompt from "./components/InstallPrompt";
+import { tapHaptic } from "./native";
 
 const NAV = [
   { id: "analyze", label: "Analyze", icon: "🔎" },
@@ -59,6 +61,23 @@ export default function App() {
     }).catch(() => setToken("")).finally(() => setBooting(false));
   }, []);
 
+  useEffect(() => {
+    const onBack = (event) => {
+      if (!user || event.defaultPrevented) return;
+      if (view !== "analyze") {
+        event.preventDefault();
+        setView("analyze");
+        return;
+      }
+      if (compare.length) {
+        event.preventDefault();
+        setCompare([]);
+      }
+    };
+    window.addEventListener("reviewlens:back", onBack);
+    return () => window.removeEventListener("reviewlens:back", onBack);
+  }, [user, view, compare.length]);
+
   const listings = useMemo(() => (result?.listings ? rescore(result.listings, weights) : []), [result, weights]);
   const rec = useMemo(() => recommendFrom(listings), [listings]);
   const savedKeys = useMemo(() => new Set(shortlist.map((s) => `${s.platform}|${s.title}|${s.price}`)), [shortlist]);
@@ -73,6 +92,7 @@ export default function App() {
   };
 
   const run = async (request) => {
+    tapHaptic();
     setLoading(true); setError("");
     try {
       const data = await api.analyze(request);
@@ -95,6 +115,7 @@ export default function App() {
   };
 
   const saveItem = async (item) => {
+    tapHaptic();
     const key = itemKey(item);
     const existing = shortlist.find((s) => `${s.platform}|${s.title}|${s.price}` === key);
     if (existing) {
@@ -111,6 +132,7 @@ export default function App() {
   };
 
   const pinItem = (item) => {
+    tapHaptic();
     const key = item._key || itemKey(item);
     setCompare((cur) => {
       if (cur.some((c) => c._key === key)) return cur.filter((c) => c._key !== key);
@@ -120,10 +142,16 @@ export default function App() {
   };
 
   if (booting) return <div className="boot">Loading ReviewLens…</div>;
-  if (!user) return <AuthScreen onAuthed={(u) => { setUser(u); applyTheme(u.theme_preference); setTheme(u.theme_preference); refreshLists(); }} />;
+  if (!user) return (
+    <>
+      <AuthScreen onAuthed={(u) => { setUser(u); applyTheme(u.theme_preference); setTheme(u.theme_preference); refreshLists(); }} />
+      <InstallPrompt />
+    </>
+  );
 
   return (
     <div className={"shell" + (compare.length ? " has-tray" : "")}>
+      <InstallPrompt />
       <aside className="sidebar">
         <div className="logo">Review<span>Lens</span></div>
         <nav>

@@ -36,6 +36,18 @@ export default function SearchPanel({ onSearch, loading, needsDetails, defaultLo
   }, [needsDetails, clarify]);
 
   useEffect(() => {
+    const onBack = (event) => {
+      if (open) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("reviewlens:back", onBack);
+    return () => window.removeEventListener("reviewlens:back", onBack);
+  }, [open]);
+
+  useEffect(() => {
     const q = query.trim();
     if (q.length < 3) { setSpec(null); return; }
     let stale = false;

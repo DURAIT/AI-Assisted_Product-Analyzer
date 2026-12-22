@@ -14,6 +14,7 @@ Search in **English, Tamil (தமிழ்) or Tanglish**. ReviewLens understan
 - Deal Score verdict, WhatsApp summary, CSV export, Recharts, shortlist, history, and VS compare
 - Four themes: Aurora Indigo, Midnight Neon, Warm Sunset, Emerald Breeze
 - Installable PWA, desktop sidebar, mobile bottom tabs and product cards
+- Native Android and iOS apps via Ionic Capacitor, plus GitHub Actions APK builds
 
 ## Local run
 
@@ -47,6 +48,18 @@ docker compose up --build -d
 - Postgres volume: `reviewlens_pgdata`
 
 Put Nginx or Caddy on the VPS in front of port 8092 and terminate TLS there.
+
+## Mobile apps
+
+See [MOBILE_BUILD.md](MOBILE_BUILD.md) for sideloading the Android APK, adding the iPhone PWA from Safari, and building a signed iOS app for TestFlight.
+
+```bash
+cd frontend
+npm install
+npm run build:mobile    # production API + Capacitor sync
+npm run cap:android     # open Android Studio
+npm run cap:ios         # open Xcode
+```
 
 ## Gmail SMTP
 

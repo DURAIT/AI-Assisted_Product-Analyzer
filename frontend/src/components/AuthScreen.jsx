@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api, setToken } from "../api";
 
 export default function AuthScreen({ onAuthed }) {
@@ -12,6 +12,20 @@ export default function AuthScreen({ onAuthed }) {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const onBack = (event) => {
+      if (mode !== "login") {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setMode("login");
+        setError("");
+        setInfo("");
+      }
+    };
+    window.addEventListener("reviewlens:back", onBack);
+    return () => window.removeEventListener("reviewlens:back", onBack);
+  }, [mode]);
 
   const finish = (data) => {
     setToken(data.access_token);

@@ -1,10 +1,13 @@
+import { useState } from "react";
 import { api, fmtPrice } from "../api";
 import { dealMetrics } from "../scoring";
+import { shareSummary } from "../native";
 
 export default function VerdictCard({ data, listings, best, onExport }) {
   const { summary: s, understanding: u, llm_mode } = data;
   const { dealScore, savings } = dealMetrics(listings, best);
   const who = data.who_should_buy || s?.buy_advice || "";
+  const [shareState, setShareState] = useState("");
 
   const copyWhatsApp = async () => {
     const text = [
@@ -15,7 +18,9 @@ export default function VerdictCard({ data, listings, best, onExport }) {
       who,
       `Query: ${u.original_query} (${u.language}, ${u.category}) · Deliver to ${data.delivery_location}`,
     ].filter(Boolean).join("\n");
-    try { await navigator.clipboard.writeText(text); } catch { /* ignore */ }
+    const result = await shareSummary(text);
+    setShareState(result === "copied" ? "Copied" : result === "shared" ? "Shared" : "");
+    if (result === "copied" || result === "shared") setTimeout(() => setShareState(""), 1800);
   };
 
   return (
@@ -42,7 +47,7 @@ export default function VerdictCard({ data, listings, best, onExport }) {
         <div className="cons"><b>Cons</b><ul>{(s?.cons || []).map((p) => <li key={p}>{p}</li>)}</ul></div>
       </div>
       <div className="chips">
-        <button type="button" className="ghost" onClick={copyWhatsApp}>Copy WhatsApp Summary</button>
+        <button type="button" className="ghost" onClick={copyWhatsApp}>{shareState || "Share / Copy Summary"}</button>
         {data.run_id && <button type="button" className="ghost" onClick={() => onExport?.(data.run_id)}>Download CSV</button>}
         <span className="label">
           Understood as “{u.english_query}” · {u.language} · {u.category}

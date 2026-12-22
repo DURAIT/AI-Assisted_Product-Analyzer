@@ -1,3 +1,5 @@
+import { applyNativeChrome } from "./native";
+
 export const THEMES = [
   { id: "aurora", label: "Aurora Indigo", swatch: ["#4f46e5", "#7c3aed", "#10b981"] },
   { id: "midnight", label: "Midnight Neon", swatch: ["#0b1220", "#22d3ee", "#a78bfa"] },
@@ -9,6 +11,7 @@ export function applyTheme(id) {
   const theme = THEMES.some((t) => t.id === id) ? id : "aurora";
   document.documentElement.setAttribute("data-theme", theme);
   try { localStorage.setItem("rl_theme", theme); } catch { /* ignore */ }
+  applyNativeChrome(theme);
   return theme;
 }
 

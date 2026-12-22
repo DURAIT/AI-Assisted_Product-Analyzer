@@ -14,6 +14,16 @@ class Settings(BaseSettings):
     data_dir: str = "data"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8092,http://127.0.0.1:8092"
 
+    @property
+    def cors_origin_list(self) -> list[str]:
+        configured = [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+        native = ["capacitor://localhost", "https://localhost", "http://localhost"]
+        merged: list[str] = []
+        for origin in configured + native:
+            if origin not in merged:
+                merged.append(origin)
+        return merged
+
     database_url: str = "sqlite:///" + str(BACKEND_DIR / "data" / "reviewlens.db")
     jwt_secret: str = "change-me-reviewlens-dev-secret"
     jwt_expire_minutes: int = 60 * 24 * 7

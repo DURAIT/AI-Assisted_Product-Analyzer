@@ -1,0 +1,101 @@
+name: Mobile builds
+
+on:
+  push:
+    branches: [main]
+    tags: ["*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  android:
+    name: Android debug APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build web assets and sync Capacitor Android
+        run: npm run build:mobile
+
+      - name: Assemble debug APK
+        working-directory: frontend/android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload ReviewLens Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ReviewLens-android.apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  ios:
+    name: iOS unsigned build
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build web assets and sync Capacitor iOS
+        env:
+          VITE_API_BASE_URL: https://reviewlens.srv2067534.hstgr.cloud
+        run: |
+          npm run build
+          npx cap sync ios
+
+      - name: Install CocoaPods when the iOS project uses a Podfile
+        working-directory: frontend/ios/App
+        run: |
+          if [ -f Podfile ]; then
+            sudo gem install cocoapods
+            pod install
+          else
+            echo "Capacitor iOS project uses Swift Package Manager; skipping CocoaPods."
+          fi
+
+      - name: Verify unsigned iOS build
+        working-directory: frontend/ios/App
+        run: |
+          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
