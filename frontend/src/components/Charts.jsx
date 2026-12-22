@@ -3,15 +3,13 @@ import {
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
-const COLORS = ["#1d4ed8", "#4b6a3a", "#0ea5e9", "#f59e0b", "#84a35c", "#f43f5e", "#0f766e"];
-const axis = { stroke: "#6b7280", fontSize: 12 };
-const grid = <CartesianGrid stroke="#e5e9f2" strokeDasharray="3 3" />;
+const COLORS = ["#4f46e5", "#10b981", "#06b6d4", "#f59e0b", "#f43f5e", "#8b5cf6", "#0f766e"];
 
 function Box({ title, children }) {
   return (
     <div className="card">
       <h3>{title}</h3>
-      <div style={{ height: 270 }}>
+      <div className="chart-box">
         <ResponsiveContainer>{children}</ResponsiveContainer>
       </div>
     </div>
@@ -19,11 +17,13 @@ function Box({ title, children }) {
 }
 
 export default function Charts({ data }) {
-  const { price_trend, platform_stats, brand_share, rating_distribution } = data;
+  const { price_trend = [], platform_stats = [], brand_share = [], rating_distribution = [] } = data;
   const platforms = price_trend.length ? Object.keys(price_trend[0]).filter((k) => k !== "week") : [];
+  const axis = { stroke: "var(--muted)", fontSize: 12 };
+  const grid = <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 3" />;
   return (
     <div className="grid g2 mt">
-      <Box title="📈 Price trend (last 12 weeks, ₹)">
+      <Box title="Price trend (last 12 weeks, ₹)">
         <LineChart data={price_trend}>
           {grid}
           <XAxis dataKey="week" {...axis} />
@@ -34,7 +34,7 @@ export default function Charts({ data }) {
           ))}
         </LineChart>
       </Box>
-      <Box title="🏷 Categories — brand / seller share">
+      <Box title="Brand / seller share">
         <PieChart>
           <Pie data={brand_share} dataKey="value" nameKey="name" innerRadius={55} outerRadius={95} paddingAngle={3} label>
             {brand_share.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} stroke="none" />)}
@@ -42,7 +42,7 @@ export default function Charts({ data }) {
           <Tooltip /><Legend />
         </PieChart>
       </Box>
-      <Box title="⭐ Average rating by platform">
+      <Box title="Average rating by platform">
         <BarChart data={platform_stats}>
           {grid}
           <XAxis dataKey="platform" {...axis} />
@@ -53,13 +53,13 @@ export default function Charts({ data }) {
           </Bar>
         </BarChart>
       </Box>
-      <Box title="🗣 Customer review ratings (star counts)">
+      <Box title="Customer review ratings">
         <BarChart data={rating_distribution}>
           {grid}
           <XAxis dataKey="name" {...axis} />
           <YAxis {...axis} allowDecimals={false} />
           <Tooltip />
-          <Bar dataKey="value" name="Reviews" fill="#4b6a3a" radius={[8, 8, 0, 0]} />
+          <Bar dataKey="value" name="Reviews" fill="var(--accent)" radius={[8, 8, 0, 0]} />
         </BarChart>
       </Box>
     </div>
