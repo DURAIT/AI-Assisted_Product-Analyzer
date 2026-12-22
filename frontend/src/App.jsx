@@ -26,6 +26,15 @@ const NAV = [
 
 const itemKey = (l) => `${l.platform}|${l.title}|${l.price}`;
 
+function compactTrayTitle(title, max = 12) {
+  const text = String(title || "").trim();
+  if (text.length <= max) return text;
+  const last = text.split(/\s+/).pop() || "";
+  if (!last || last.length + 2 >= max) return `${text.slice(0, Math.max(1, max - 1))}…`;
+  const head = text.slice(0, Math.max(4, max - 1 - last.length)).trimEnd();
+  return `${head}…${last}`;
+}
+
 export default function App() {
   const [user, setUser] = useState(null);
   const [booting, setBooting] = useState(true);
@@ -228,12 +237,28 @@ export default function App() {
       </div>
 
       {compare.length > 0 && view !== "compare" && (
-        <div className="compare-tray">
-          <b>Compare Tray · {compare.length}/4</b>
+        <div className="compare-tray" role="region" aria-label="Compare tray">
+          <b className="tray-title">Compare Tray · {compare.length}/4</b>
           <div className="tray-items">
-            {compare.map((c) => <span key={c._key} className="chip on">{c.title.slice(0, 28)}</span>)}
+            {compare.map((c) => (
+              <span key={c._key} className="chip on tray-chip" title={c.title}>
+                <span className="tray-chip-label tray-chip-label-full">{c.title}</span>
+                <span className="tray-chip-label tray-chip-label-short">{compactTrayTitle(c.title)}</span>
+                <button
+                  type="button"
+                  className="tray-chip-x"
+                  aria-label={`Remove ${c.title} from compare`}
+                  onClick={() => pinItem(c)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
           </div>
-          <button type="button" className="primary slim" onClick={() => setView("compare")}>Open VS Mode</button>
+          <div className="tray-actions">
+            <button type="button" className="ghost slim tray-clear" onClick={() => { tapHaptic(); setCompare([]); }}>Clear</button>
+            <button type="button" className="primary slim" onClick={() => setView("compare")}>Open VS Mode</button>
+          </div>
         </div>
       )}
 
