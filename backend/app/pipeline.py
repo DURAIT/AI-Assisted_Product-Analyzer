@@ -1,10 +1,41 @@
 from . import analysis, llm, storage
 from .config import ALL_PLATFORMS, PLATFORMS_BY_CATEGORY
 from .providers import fetch_listings
-from .schemas import AnalysisResponse, AnalyzeRequest
+from .schemas import AnalysisResponse, AnalyzeRequest, ScoredListing
 
 
-def run(req: AnalyzeRequest) -> AnalysisResponse:
+def _boost(scored: list[ScoredListing], terms: list[str]) -> list[ScoredListing]:
+    cleaned = [t.strip().lower() for t in terms if t and t.strip()]
+    if not cleaned or not scored:
+        return scored
+    for s in scored:
+        hay = f"{s.title} {s.brand} {' '.join(str(v) for v in s.specs.values())}".lower()
+        hits = sum(1 for t in cleaned if t in hay)
+        if hits:
+            s.score = round(min(100.0, s.score + 4.0 * hits), 1)
+    scored.sort(key=lambda s: s.score, reverse=True)
+    for i, s in enumerate(scored, start=1):
+        s.rank = i
+        if s.tag == "Best overall":
+            s.tag = ""
+    if scored:
+        scored[0].tag = "Best overall"
+    return scored
+
+
+def _enrich(resp: AnalysisResponse) -> AnalysisResponse:
+    if not resp.listings or not resp.recommendation or not resp.recommendation.best_overall:
+        return resp
+    best = resp.recommendation.best_overall
+    prices = [l.price for l in resp.listings]
+    resp.deal_score = round(best.score, 1)
+    resp.potential_savings = round(max(prices) - best.price, 0) if prices else 0
+    who = resp.summary.buy_advice if resp.summary else ""
+    resp.who_should_buy = who or f"Shoppers who want a balanced pick for {resp.understanding.english_query}."
+    return resp
+
+
+def run(req: AnalyzeRequest, user_id: int | None = None, db=None) -> AnalysisResponse:
     q, mode = llm.understand(req.query, req.extra_details)
 
     if q.needs_clarification and not req.skip_clarification and q.questions:
@@ -26,6 +57,7 @@ def run(req: AnalyzeRequest) -> AnalysisResponse:
         listings = [l for l in listings if l.in_stock] or listings
 
     scored = analysis.score(listings)
+    scored = _boost(scored, req.preferred_attributes)
     rec = analysis.recommend(scored)
     summary, summary_mode = llm.summarize(q, rec, scored)
 
@@ -39,5 +71,6 @@ def run(req: AnalyzeRequest) -> AnalysisResponse:
         llm_mode="openai" if "openai" in (mode, summary_mode) else "heuristic",
     )
     resp.csv_url = f"/api/export/{resp.run_id}"
-    storage.save_run(resp)
+    resp = _enrich(resp)
+    storage.save_run(resp, user_id=user_id, db=db)
     return resp

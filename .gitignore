@@ -6,3 +6,4 @@ dist/
 .env
 backend/data/
 backend/tests/_data/
+*.db

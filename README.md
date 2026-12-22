@@ -1,82 +1,57 @@
-# ReviewLens — AI Product / Food / Grocery / Medicine / Dress Analyzer
+# ReviewLens — AI Shopping Intelligence SaaS
 
-Search in **English, Tamil (தமிழ்) or Tanglish**. ReviewLens understands the query, asks follow-up
-questions if it is too vague, compares listings across platforms (price, rating, reviews, popularity,
-availability, delivery) and recommends what to buy, with an English summary and CSV export.
+Search in **English, Tamil (தமிழ்) or Tanglish**. ReviewLens understands the query, asks follow-up questions if it is too vague, compares listings across platforms, and recommends what to buy.
 
-**Stack:** Python · FastAPI · LangChain · OpenAI · Pydantic · Pandas · React (Vite) + Recharts
+**Stack:** FastAPI · SQLAlchemy 2 · PostgreSQL · React (Vite) + Recharts · Docker Compose
 
 ## Features
 
-- English / Tamil / Tanglish search with clarification and product-specific filters
-- Cross-platform comparison with scoring, charts, vendor location and delivery date
-- Data-grounded English summary with pros and cons, CSV export
-- Clear sample-data labelling; live Google Shopping via `SERPAPI_KEY`
+- Multi-user accounts with JWT sessions, Change Password, Forgot Password, recovery Gmail, and Gmail 2FA
+- English / Tamil / Tanglish search with product-aware filter chips and a Quick Clarify panel
+- Five categories: Product, Food, Grocery, Medicine, Dress — platform picker follows the detected category
+- SerpAPI live Google Shopping with honest demo fallback (`Live Data` vs `Sample Estimate`)
+- Instant client-side re-scoring (Balanced, Lowest Price, Highest Rated, Fastest Delivery, custom weights)
+- Deal Score verdict, WhatsApp summary, CSV export, Recharts, shortlist, history, and VS compare
+- Four themes: Aurora Indigo, Midnight Neon, Warm Sunset, Emerald Breeze
+- Installable PWA, desktop sidebar, mobile bottom tabs and product cards
 
-## Run
+## Local run
 
-```powershell
+```bash
 # Backend (http://127.0.0.1:8000)
 cd backend
 python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-copy .env.example .env        # optional: add OPENAI_API_KEY
-.venv\Scripts\python -m uvicorn app.main:app --reload
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env          # optional keys
+SEED_ON_STARTUP=true AUTH_DEV_EXPOSE_OTP=true .venv/bin/uvicorn app.main:app --reload
 
-# Frontend (http://localhost:5173) — in a second terminal
+# Frontend (http://localhost:5173)
 cd frontend
 npm install
 npm run dev
 ```
 
-Tests: `cd backend; .venv\Scripts\python -m pytest`
+Demo account (when `SEED_ON_STARTUP=true`): `demo@reviewlens.app` / `ReviewLens123`
 
-API: `POST /api/analyze`, `GET /api/filters?q=`, `GET /api/health`, `GET /api/history`, `GET /api/export/{run_id}`
+Tests: `cd backend && .venv/bin/pytest`
 
-## How it works
+## Docker Compose (VPS)
 
-1. **Product-aware filters** — as you type, `GET /api/filters?q=` (`backend/app/filters.py`) identifies *what* you are
-   searching for and returns only the questions that fit it. "refrigerator" gives brand, door type, capacity (litres),
-   energy star rating and frost type; "laptop" gives processor, RAM, storage and screen size; "biryani" gives diet,
-   spice level and serves. OpenAI generates these for any item; without a key a built-in table covers common
-   appliances/electronics/footwear/furniture and per-category defaults cover food, grocery, medicine and dress.
-   A free-text "Anything else?" box is also sent with the search. Budget and rating filters are always available.
-2. `llm.understand` (LangChain `with_structured_output(QueryUnderstanding)`) translates the query, detects
-   language, category (product / food / grocery / medicine / dress), budget and attributes, and may return clarifying questions.
-3. `providers` fetch listings per platform (category decides which: products → Amazon/Flipkart/Google,
-   food → Zomato/Swiggy, grocery → Google (live)/Zepto/Blinkit/Swiggy/Amazon/Flipkart,
-   medicine → PharmEasy/1mg/Apollo/Amazon/Google, dress → Myntra/Ajio/Amazon/Flipkart/Google).
-4. `analysis` (pandas) scores each listing: rating 30%, price 30%, popularity 15%, review sentiment 15%,
-   availability/delivery 10%; builds the chart data and picks best overall / value / cheapest / top rated.
-5. `llm.summarize` writes the English summary grounded only in the compared data. Pros and cons must relate to the
-   searched product and your stated requirements (brand, capacity, type, budget), not generic filler.
-6. `storage` writes `backend/data/exports/<run_id>.csv` (per run) and appends to `backend/data/summaries.csv`.
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
 
-## Important: data sources
+- Frontend: `http://127.0.0.1:8092`
+- Backend: `http://127.0.0.1:8012`
+- Postgres volume: `reviewlens_pgdata`
 
-No marketplace offers a free public search API, and scraping Amazon/Flipkart/Zomato/etc. breaks their terms.
-So out of the box **listings are sample (demo) data**, labelled `demo` in the UI and CSV, and the results page shows a
-warning banner. Demo data is *estimated*, not live:
-- **Prices** come from `backend/app/pricing.py`, which estimates a realistic market price band for the exact product
-  described (brand, capacity, door type, ...) using OpenAI, or a built-in table without a key. Your budget is respected.
-- **Titles and brands** use the brand you picked (or real brands for that product type). **Specs** only repeat what you
-  asked for and are marked "Not verified"; no warranty or features are invented. Ratings and reviews are still sample values.
-- Always confirm the real price and specs on the seller page before buying.
+Put Nginx or Caddy on the VPS in front of port 8092 and terminate TLS there.
 
-For real data:
-- Set `SERPAPI_KEY` in `backend/.env` to get **live Google Shopping** prices (grocery, medicine, dress and products),
-  each with the seller's real product image and buy link. Without a key, the Google rows fall back to demo data.
-- To add real data for another platform, implement `fetch(platform, understanding) -> list[Listing]` in
-  `backend/app/providers/` (partner API, Apify, SerpAPI, ...) and route it in `providers/__init__.py`.
+## Gmail SMTP
 
-Without `OPENAI_API_KEY` the app falls back to rule-based understanding (small Tamil/Tanglish glossary)
-and template summaries; with a key, the LLM handles translation, clarification and summaries.
+Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, and `SMTP_USE_TLS` in `.env`. Use a Gmail app password. If SMTP is missing, OTP endpoints return HTTP 503 unless `AUTH_DEV_EXPOSE_OTP=true` (local tests only).
 
-## Buy links and images
+## Data sources
 
-Every listing has a **Buy on <platform> ↗** link and an image (table + top picks). Live (SerpAPI) results use the real
-product link and thumbnail. Demo rows link to the platform's own search page for the query and show a placeholder
-with an icon for the product type (fridge, laptop, ...), because no real product, and no free keyless photo
-service, exists behind demo data. If an image fails to load, the UI falls back to the placeholder (`fallback_image_url`).
-
-Medicine results are price comparisons only — check the prescription requirement and consult a pharmacist/doctor.
+Without `SERPAPI_KEY`, listings are sample estimates and are labelled in the UI. Medicine results are price comparisons only — check prescriptions and consult a pharmacist or doctor.

@@ -3,8 +3,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-os.environ["OPENAI_API_KEY"] = ""
-os.environ["DATA_DIR"] = str(Path(__file__).resolve().parent / "_data")
+os.environ.setdefault("OPENAI_API_KEY", "")
+os.environ.setdefault("DATA_DIR", str(Path(__file__).resolve().parent / "_data"))
 
 from app import pipeline  # noqa: E402
 from app.schemas import AnalyzeRequest  # noqa: E402
@@ -29,6 +29,7 @@ def test_tamil_script_and_csv():
     assert r.status == "complete" and r.listings and r.csv_url
     assert r.recommendation.best_overall.rank == 1
     assert r.price_trend and r.platform_stats
+    assert r.deal_score is not None
 
 
 def test_vendor_and_delivery_date():
@@ -47,3 +48,19 @@ def test_medicine_and_dress_categories_have_links_and_images():
         q = QueryUnderstanding(english_query="test item", category=cat)
         for l in DemoProvider().fetch(platform, q, "Chennai"):
             assert l.url.startswith("https://") and l.image_url
+
+
+def test_all_five_categories_complete():
+    cases = [
+        ("samsung galaxy phone 128gb", "product", {"amazon", "flipkart", "google"}),
+        ("chicken biryani under 400", "food", {"zomato", "swiggy"}),
+        ("organic toor dal 1kg", "grocery", {"zepto", "blinkit", "swiggy", "amazon", "flipkart", "google"}),
+        ("dolo 650 tablet", "medicine", {"pharmeasy", "1mg", "apollo", "amazon", "google"}),
+        ("cotton kurta for women", "dress", {"myntra", "ajio", "amazon", "flipkart", "google"}),
+    ]
+    for query, category, platforms in cases:
+        r = pipeline.run(AnalyzeRequest(query=query, skip_clarification=True, delivery_location="Chennai"))
+        assert r.status == "complete", query
+        assert r.understanding.category == category, (query, r.understanding.category)
+        assert {l.platform for l in r.listings} <= platforms
+        assert r.listings

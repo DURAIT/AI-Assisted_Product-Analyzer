@@ -12,7 +12,20 @@ class Settings(BaseSettings):
     openai_model: str = "gpt-4o-mini"
     serpapi_key: str = ""
     data_dir: str = "data"
-    cors_origins: str = "http://localhost:5173"
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8092,http://127.0.0.1:8092"
+
+    database_url: str = "sqlite:///" + str(BACKEND_DIR / "data" / "reviewlens.db")
+    jwt_secret: str = "change-me-reviewlens-dev-secret"
+    jwt_expire_minutes: int = 60 * 24 * 7
+    seed_on_startup: bool = False
+
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    auth_dev_expose_otp: bool = False
 
     @property
     def data_path(self) -> Path:
@@ -21,13 +34,17 @@ class Settings(BaseSettings):
         (p / "exports").mkdir(parents=True, exist_ok=True)
         return p
 
+    @property
+    def smtp_configured(self) -> bool:
+        return bool(self.smtp_host and self.smtp_user and self.smtp_password)
+
 
 settings = Settings()
 
 PLATFORMS_BY_CATEGORY = {
     "product": ["amazon", "flipkart", "google"],
     "food": ["zomato", "swiggy"],
-    "grocery": ["google", "zepto", "blinkit", "swiggy", "amazon", "flipkart"],
+    "grocery": ["zepto", "blinkit", "swiggy", "amazon", "flipkart", "google"],
     "medicine": ["pharmeasy", "1mg", "apollo", "amazon", "google"],
     "dress": ["myntra", "ajio", "amazon", "flipkart", "google"],
 }

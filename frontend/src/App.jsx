@@ -1,87 +1,221 @@
-import { useEffect, useState } from "react";
-import { analyze, getHealth } from "./api";
+import { useEffect, useMemo, useState } from "react";
+import { api, getToken, setToken } from "./api";
+import { applyTheme, loadStoredTheme, THEMES } from "./themes";
+import { DEFAULT_WEIGHTS, PRESETS, recommendFrom, rescore } from "./scoring";
+import AuthScreen from "./components/AuthScreen";
 import SearchPanel from "./components/SearchPanel";
-import Recommendation from "./components/Recommendation";
-import ComparisonTable from "./components/ComparisonTable";
+import PriorityBar from "./components/PriorityBar";
+import VerdictCard from "./components/VerdictCard";
+import ResultsList from "./components/ResultsList";
 import Charts from "./components/Charts";
 import ReviewsPanel from "./components/ReviewsPanel";
+import CompareView from "./components/CompareView";
+import HistoryView from "./components/HistoryView";
+import ShortlistView from "./components/ShortlistView";
+import SecurityView from "./components/SecurityView";
+
+const NAV = [
+  { id: "analyze", label: "Analyze", icon: "🔎" },
+  { id: "compare", label: "Compare", icon: "⚖️" },
+  { id: "shortlist", label: "Shortlist", icon: "♡" },
+  { id: "history", label: "History", icon: "🕘" },
+  { id: "security", label: "Security", icon: "🛡️" },
+];
+
+const itemKey = (l) => `${l.platform}|${l.title}|${l.price}`;
 
 export default function App() {
+  const [user, setUser] = useState(null);
+  const [booting, setBooting] = useState(true);
+  const [view, setView] = useState("analyze");
+  const [theme, setTheme] = useState(loadStoredTheme());
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [pending, setPending] = useState(null); // { request, questions }
+  const [pending, setPending] = useState(null);
   const [result, setResult] = useState(null);
+  const [preset, setPreset] = useState("balanced");
+  const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [history, setHistory] = useState([]);
+  const [shortlist, setShortlist] = useState([]);
+  const [compare, setCompare] = useState([]);
 
-  useEffect(() => { getHealth().then(setHealth).catch(() => setHealth(false)); }, []);
+  const refreshLists = async () => {
+    try {
+      const [h, s] = await Promise.all([api.history(), api.shortlist()]);
+      setHistory(h); setShortlist(s);
+    } catch { /* ignore */ }
+  };
+
+  useEffect(() => {
+    api.health().then(setHealth).catch(() => setHealth(false));
+    const token = getToken();
+    if (!token) { setBooting(false); return; }
+    api.me().then((u) => {
+      setUser(u);
+      setTheme(applyTheme(u.theme_preference || loadStoredTheme()));
+      return refreshLists();
+    }).catch(() => setToken("")).finally(() => setBooting(false));
+  }, []);
+
+  const listings = useMemo(() => (result?.listings ? rescore(result.listings, weights) : []), [result, weights]);
+  const rec = useMemo(() => recommendFrom(listings), [listings]);
+  const savedKeys = useMemo(() => new Set(shortlist.map((s) => `${s.platform}|${s.title}|${s.price}`)), [shortlist]);
+  const pinnedKeys = useMemo(() => new Set(compare.map((c) => c._key)), [compare]);
+
+  const changeTheme = async (id) => {
+    const next = applyTheme(id);
+    setTheme(next);
+    if (user) {
+      try { setUser(await api.updateProfile({ theme_preference: next })); } catch { /* local only */ }
+    }
+  };
 
   const run = async (request) => {
-    setLoading(true);
-    setError("");
+    setLoading(true); setError("");
     try {
-      const data = await analyze(request);
+      const data = await api.analyze(request);
       if (data.status === "needs_clarification") {
-        setPending({ request, questions: data.understanding.questions });
+        setPending({ request, ...data });
         setResult(null);
       } else {
         setPending(null);
         setResult(data);
+        setPreset("balanced");
+        setWeights(DEFAULT_WEIGHTS);
+        refreshLists();
       }
     } catch (e) {
       setError(e.message);
+      if (e.status === 401) setUser(null);
     } finally {
       setLoading(false);
     }
   };
 
+  const saveItem = async (item) => {
+    const key = itemKey(item);
+    const existing = shortlist.find((s) => `${s.platform}|${s.title}|${s.price}` === key);
+    if (existing) {
+      await api.deleteShortlist(existing.id);
+    } else {
+      await api.addShortlist({
+        title: item.title, platform: item.platform, price: item.price, rating: item.rating,
+        reviews_count: item.review_count || item.reviews_count || 0, url: item.url || "",
+        category: item.category || result?.understanding?.category || "product",
+        source: item.source || "demo",
+      });
+    }
+    refreshLists();
+  };
+
+  const pinItem = (item) => {
+    const key = item._key || itemKey(item);
+    setCompare((cur) => {
+      if (cur.some((c) => c._key === key)) return cur.filter((c) => c._key !== key);
+      if (cur.length >= 4) return cur;
+      return [...cur, { ...item, _key: key, review_count: item.review_count || item.reviews_count || 0 }];
+    });
+  };
+
+  if (booting) return <div className="boot">Loading ReviewLens…</div>;
+  if (!user) return <AuthScreen onAuthed={(u) => { setUser(u); applyTheme(u.theme_preference); setTheme(u.theme_preference); refreshLists(); }} />;
+
   return (
-    <div className="app">
-      <header className="top">
-        <div>
-          <div className="logo">Review<span>Lens</span> 🔍</div>
-          <div className="tagline">AI product, food, grocery, medicine &amp; dress analyzer — Amazon · Flipkart · Google · Myntra · Ajio · PharmEasy · 1mg · Apollo · Zomato · Swiggy · Zepto · Blinkit</div>
-        </div>
-        <div className="badges">
-          {health === false && <span className="badge warn">Backend offline</span>}
-          {health && <span className={"badge " + (health.llm === "openai" ? "ok" : "warn")}>
-            AI: {health.llm === "openai" ? "OpenAI" : "offline heuristics"}</span>}
-          {health && <span className={"badge " + (health.live_google ? "live" : "warn")}>
-            Data: {health.live_google ? "Google live + demo" : "demo data"}</span>}
-        </div>
-      </header>
+    <div className={"shell" + (compare.length ? " has-tray" : "")}>
+      <aside className="sidebar">
+        <div className="logo">Review<span>Lens</span></div>
+        <nav>
+          {NAV.map((n) => (
+            <button key={n.id} className={"navbtn" + (view === n.id ? " on" : "")} onClick={() => setView(n.id)}>
+              <span>{n.icon}</span>{n.label}
+            </button>
+          ))}
+        </nav>
+        <button className="ghost slim" onClick={() => { setToken(""); setUser(null); }}>Sign out</button>
+      </aside>
 
-      <SearchPanel loading={loading} onSearch={run} needsDetails={pending} />
-      {error && <div className="error">⚠ {error}</div>}
-
-      {pending && (
-        <div className="skiprow">
-          <button type="button" className="ghost" disabled={loading}
-            onClick={() => run({ ...pending.request, skip_clarification: true })}>
-            Skip filters &amp; analyze anyway
-          </button>
-        </div>
-      )}
-
-      {result ? (
-        <div className="mt">
-          {result.listings.some((l) => l.source === "demo") && (
-            <div className="notice">
-              ⚠ Sample data: prices, ratings and reviews below are AI-estimated market figures, not live listings, so
-              check the real price on the seller page before buying. Add a SERPAPI_KEY on the backend for live prices.
+      <div className="main">
+        <header className="topbar">
+          <div>
+            <div className="hello">Hi {user.name || "there"}</div>
+            <div className="label">English · தமிழ் · Tanglish shopping intelligence</div>
+          </div>
+          <div className="top-actions">
+            {health && <span className={"badge " + (health.live_google ? "live" : "warn")}>{health.live_google ? "Google live + demo" : "Sample estimates"}</span>}
+            <div className="theme-switch">
+              {THEMES.map((t) => (
+                <button key={t.id} type="button" title={t.label} className={"swatch" + (theme === t.id ? " on" : "")}
+                  onClick={() => changeTheme(t.id)} style={{ background: `linear-gradient(135deg, ${t.swatch[0]}, ${t.swatch[1]})` }} />
+              ))}
             </div>
-          )}
-          <Recommendation data={result} />
-          <ComparisonTable listings={result.listings} />
-          <Charts data={result} />
-          <ReviewsPanel listings={result.listings} />
-        </div>
-      ) : !pending && (
-        <div className="empty">
-          <div style={{ fontSize: 48 }}>🛒</div>
-          <p>Search anything — “best laptop under 60000”, “nalla biryani venum”, or “அரிசி”.<br />
-            ReviewLens compares platforms and tells you what to buy.</p>
+          </div>
+        </header>
+
+        {view === "analyze" && (
+          <>
+            <SearchPanel loading={loading} onSearch={run} needsDetails={!!pending} defaultLocation={user.default_location}
+              clarify={pending} onSkipClarify={run} />
+            {error && <div className="error">⚠ {error}</div>}
+            {result ? (
+              <div className="mt">
+                {result.listings.some((l) => l.source === "demo") && (
+                  <div className="notice">Sample Estimate: some prices, ratings and reviews are modelled market figures. Confirm the live price on the seller page before buying.</div>
+                )}
+                <PriorityBar preset={preset} weights={weights} customOpen={customOpen} setCustomOpen={setCustomOpen}
+                  onPreset={(id) => { setPreset(id); setWeights(PRESETS[id].weights); }}
+                  onWeights={(w) => { setPreset("custom"); setWeights(w); }} />
+                <VerdictCard data={result} listings={listings} best={rec.best_overall} onExport={(id) => api.exportCsv(id)} />
+                <ResultsList listings={listings} savedKeys={savedKeys} pinnedKeys={pinnedKeys} onSave={saveItem} onPin={pinItem} />
+                <Charts data={result} />
+                <ReviewsPanel listings={listings} />
+              </div>
+            ) : !pending && (
+              <div className="empty">
+                <div className="empty-icon">🛒</div>
+                <p>Search anything — “best laptop under 60000”, “nalla biryani venum”, or “அரிசி”.<br />
+                  ReviewLens compares platforms and tells you what to buy.</p>
+              </div>
+            )}
+          </>
+        )}
+
+        {view === "compare" && (
+          <CompareView items={compare} onRemove={(key) => setCompare((c) => c.filter((x) => x._key !== key))} onClear={() => setCompare([])} />
+        )}
+        {view === "shortlist" && (
+          <ShortlistView items={shortlist} onPin={pinItem}
+            onUpdate={async (id, body) => { await api.updateShortlist(id, body); refreshLists(); }}
+            onDelete={async (id) => { await api.deleteShortlist(id); refreshLists(); }} />
+        )}
+        {view === "history" && (
+          <HistoryView runs={history}
+            onOpen={async (id) => { const data = await api.historyDetail(id); setResult(data); setView("analyze"); }}
+            onRerun={(r) => { setView("analyze"); run({ query: r.query, delivery_location: r.location || user.default_location, skip_clarification: true }); }}
+            onExport={(id) => api.exportCsv(id)}
+            onDelete={async (id) => { await api.historyDelete(id); refreshLists(); }} />
+        )}
+        {view === "security" && <SecurityView user={user} onUser={setUser} />}
+      </div>
+
+      {compare.length > 0 && view !== "compare" && (
+        <div className="compare-tray">
+          <b>Compare Tray · {compare.length}/4</b>
+          <div className="tray-items">
+            {compare.map((c) => <span key={c._key} className="chip on">{c.title.slice(0, 28)}</span>)}
+          </div>
+          <button type="button" className="primary slim" onClick={() => setView("compare")}>Open VS Mode</button>
         </div>
       )}
+
+      <nav className="bottom-nav">
+        {NAV.map((n) => (
+          <button key={n.id} className={view === n.id ? "on" : ""} onClick={() => setView(n.id)}>
+            <span>{n.icon}</span>{n.label}
+          </button>
+        ))}
+      </nav>
     </div>
   );
 }
